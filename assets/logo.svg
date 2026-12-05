@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <!-- Minimal isometric parametric part + FDM layers + extruder nozzle; 10% padding (26..230), light/dark theme legible -->
+  <!-- Extruder Nozzle Assembly -->
+  <path d="M106 30 H150 V52 L134 72 H122 L106 52 Z" fill="#64748B" fill-opacity="0.22" stroke="#64748B" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M122 72 L128 84 L134 72" fill="#EA580C" stroke="#EA580C" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Extruded Filament Bead -->
+  <line x1="128" y1="86" x2="128" y2="108" stroke="#F97316" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="6 5"/>
+
+  <!-- Isometric Parametric Cube -->
+  <!-- Top face -->
+  <polygon points="128,104 202,140 128,176 54,140" fill="#F97316" fill-opacity="0.24" stroke="#EA580C" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Left face (Parametric CAD axis / dimension face) -->
+  <polygon points="54,140 128,176 128,224 54,188" fill="#0284C7" fill-opacity="0.20" stroke="#0284C7" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Right face (FDM printed layers face) -->
+  <polygon points="202,140 128,176 128,224 202,188" fill="#38BDF8" fill-opacity="0.14" stroke="#0284C7" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- FDM Layer Lines on Right Face -->
+  <line x1="128" y1="192" x2="202" y2="156" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="128" y1="208" x2="202" y2="172" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Parametric Dimension / Origin Accent on Left & Top Faces -->
+  <circle cx="128" cy="140" r="6" fill="#EA580C"/>
+  <line x1="72" y1="168" x2="110" y2="187" stroke="#F97316" stroke-width="4" stroke-linecap="round"/>
+  <line x1="72" y1="162" x2="72" y2="174" stroke="#F97316" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="110" y1="181" x2="110" y2="193" stroke="#F97316" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Build Plate Baseline Tick -->
+  <path d="M40 218 L128 230 L216 218" stroke="#64748B" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

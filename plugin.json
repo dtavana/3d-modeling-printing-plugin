@@ -1,0 +1,30 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "3d-modeling-printing",
+  "displayName": "3D Modeling & Printing",
+  "version": "1.0.0",
+  "description": "Design, verify, and tune parametric FDM 3D-printable CAD parts (Fusion, SolidWorks) and safely slice, print, and monitor on Bambu Lab.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Design a parametric FDM-printable bracket or enclosure in Fusion from my measurements",
+    "Audit my CAD model for FDM printability and prepare print-ready 3MF/STL exports",
+    "Check my Bambu printer and AMS status, verify filament match, and prepare this 3MF to print"
+  ],
+  "author": {
+    "name": "dtavana",
+    "url": "https://github.com/dtavana"
+  },
+  "homepage": "https://github.com/dtavana/3d-modeling-printing-plugin",
+  "repository": "https://github.com/dtavana/3d-modeling-printing-plugin",
+  "license": "MIT",
+  "keywords": [
+    "3d-printing",
+    "cad",
+    "fdm",
+    "parametric",
+    "autodesk-fusion",
+    "solidworks",
+    "bambu-lab",
+    "dfm"
+  ]
+}
