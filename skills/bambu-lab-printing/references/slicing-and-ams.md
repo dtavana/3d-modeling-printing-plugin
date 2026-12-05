@@ -31,6 +31,7 @@ Query live AMS tray inventory and external spool state before selecting filament
 ## 3. Nozzle & Build Plate Verification
 
 - **Nozzle diameter match:** Confirm the sliced `nozzle_diameter` matches the nozzle installed on the target printer (`0.2`, `0.4`, `0.6`, `0.8 mm`). Note honestly when nozzle diameter is read from software configuration rather than hardware-verified.
+- **Nozzle material & flow type match:** Check the installed **nozzle material/type** (e.g., `hardened_steel` vs. `stainless_steel`, and `standard` vs. `high_flow`) from live printer telemetry **before slicing**, and match the slicer's nozzle/machine profile to it. CLI slices often default to a printer's stock nozzle type, which can trigger print-time nozzle mismatch blocks or apply the wrong volumetric flow limits. Note honestly when nozzle type is user-configured rather than hardware-sensed.
 - **Build plate match:** Confirm the slicer's selected bed/plate preset (e.g., Textured PEI, Smooth PEI / High Temp, Cool Plate, Engineering Plate) matches the physical plate currently on the printer, and confirm whether a glue release layer is needed (see Section 6). Mismatched plates distort bed temperature, Z-offset assumptions, and adhesion.
 
 ---
@@ -45,6 +46,24 @@ When a slicer CLI (Bambu Studio / OrcaSlicer) is available, or when guiding the 
 4. **Supports & overhangs:** Enable supports only where CAD geometry exceeds safe bridging/overhang limits; keep support interfaces away from precision mating bores when possible.
 5. **Thin-wall / Arachne check:** Inspect sliced preview or CLI warnings for dropped thin walls, missing tiny text, or unanchored floating regions.
 6. **Verify sliced G-code metadata (for `.gcode.3mf` / `.gcode`):** Inspect header/footer comment lines for `printer_model`, `nozzle_diameter`, `filament_type`, `nozzle_temperature`, `bed_temperature` / `hot_plate_temp`, estimated print time, and filament grams/meters before moving to Stage 2 confirmation.
+
+### CLI-Generated `.3mf` Settings Persistence for Bambu Studio / OrcaSlicer GUI
+
+When slicing a raw CAD `.3mf` or `.stl` via Bambu Studio / OrcaSlicer CLI (or a slicer-wrapped MCP) using custom process overrides or a temporary process JSON, the generated G-code reflects those overrides and writes them into `Metadata/project_settings.config`, **but the CLI commonly leaves `different_settings_to_system` empty (e.g., `["", "", ""]`) and/or sets `print_settings_id` to a custom or unregistered preset name.** Opening such a file in Bambu Studio / OrcaSlicer GUI's **Prepare** tab causes the GUI to fail preset matching and **silently reset all process settings back to the default system preset**.
+
+Apply these rules whenever delivering CLI-generated `.3mf` files for GUI inspection or printing:
+
+- **Base preset & diff manifest requirement:** Inspect `Metadata/project_settings.config` inside the `.3mf` archive and verify both:
+  1. `print_settings_id` points to a real installed base system preset matching the target printer and nozzle (e.g., `0.20mm Standard @BBL <Model>`), **not** an unregistered temporary or custom profile name.
+  2. `different_settings_to_system` has exact length `1 + len(filament_settings_id) + 1` (`[process_diffs, filament_1_diffs, ..., machine_diffs]`), where index `0` is a semicolon-separated list of every process key modified relative to that base preset (e.g., `bottom_shell_layers;brim_type;reduce_crossing_wall;sparse_infill_density;sparse_infill_pattern;wall_generator;wall_loops`, plus any modified speed, support, or cooling keys; populate filament or machine slots similarly if those layers also override their base presets, or leave them `""` when unchanged).
+- **Separate raw geometry, Prepare-ready project `.3mf`, and pre-sliced `.gcode.3mf`:**
+  - Keep the source CAD `.3mf` untouched.
+  - Opening a pre-sliced `.gcode.3mf` (carrying embedded plate G-code and `gcode_file` references) in Bambu Studio can behave differently from opening a clean editable project `.3mf`. When the user wants a `.3mf` with optimal settings to open, inspect, or edit in Bambu Studio / OrcaSlicer GUI, deliver a clean **project `.3mf`** with patched `print_settings_id` and `different_settings_to_system` in `Metadata/project_settings.config`, omitting `Metadata/plate_*.gcode`, `Metadata/plate_*.gcode.md5`, `Metadata/plate_*.json`, `Metadata/_rels/model_settings.config.rels`, and any `<metadata key="gcode_file" .../>` lines in `Metadata/model_settings.config`.
+  - If also delivering a ready-to-print `.gcode.3mf`, patch `Metadata/project_settings.config` (`print_settings_id` and `different_settings_to_system`) there too **without modifying `Metadata/plate_*.gcode` (e.g., `plate_1.gcode`) or its `.md5`**.
+- **User preset hygiene:** User-saved Bambu Studio / OrcaSlicer process and filament JSON profiles often contain `"nil"` placeholders in multi-extruder speed/flow arrays. Sanitize `"nil"` entries in a temporary working copy before passing profiles to a CLI slicer — **never mutate the user's saved profile folder**.
+- **Zero-override round-trip verification:** Confirming overridden keys inside `Metadata/project_settings.config` alone does **not** prove the GUI will load them. Before delivering a project `.3mf`:
+  1. Verify `print_settings_id` and `different_settings_to_system` (array length and every modified key) in `Metadata/project_settings.config`.
+  2. When a slicer CLI or slicer-wrapped MCP is available, run a test slice of the delivered project `.3mf` **with zero external profile or override flags** and confirm every custom setting (`wall_loops`, `sparse_infill_pattern`, `sparse_infill_density`, `wall_generator`, shells, brim, speeds, filament) survives intact in the resulting G-code/config.
 
 ---
 

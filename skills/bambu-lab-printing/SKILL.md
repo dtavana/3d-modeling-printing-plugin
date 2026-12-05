@@ -56,7 +56,10 @@ Read [`references/slicing-and-ams.md`](references/slicing-and-ams.md) before con
 3. **Match filament, nozzle & plate:**
    - Map sliced filament requirement to an actual loaded AMS tray or external spool (flag mismatches, low remaining filament, soft TPU in AMS paths, or unverified drying for PETG/TPU; verify multi-spool AMS temp limits before drying).
    - Confirm sliced nozzle diameter/type and physical build plate type (including glue release layer on Smooth PEI for PETG/TPU).
-4. **Verify sliced output:** When slicing via CLI or inspecting a `.gcode.3mf`, check sliced metadata (`printer_model`, `nozzle_diameter`, `filament_type`, nozzle/bed temps, estimated print time, filament weight) to rule out profile mismatches. If no slicer CLI is available, guide the user cleanly through the exact checks inside Bambu Studio / OrcaSlicer.
+4. **Verify sliced output:**
+   - When slicing via CLI or inspecting a `.gcode.3mf`, check sliced metadata (`printer_model`, `nozzle_diameter`, nozzle material/flow type, `filament_type`, nozzle/bed temps, estimated print time, filament weight) to rule out profile mismatches.
+   - For CLI-generated `.3mf` deliverables meant to open in Bambu Studio / OrcaSlicer GUI, keep raw CAD `.3mf`, clean Prepare-ready project `.3mf`, and pre-sliced `.gcode.3mf` deliverables separate; verify `print_settings_id` (real base system preset) and `different_settings_to_system` in `Metadata/project_settings.config`; and confirm overrides survive a **zero-override round-trip slice** when a slicer CLI is available (see [`references/slicing-and-ams.md`](references/slicing-and-ams.md)).
+   - If no slicer CLI is available, guide the user cleanly through the exact checks inside Bambu Studio / OrcaSlicer.
 
 ---
 
@@ -106,6 +109,6 @@ Read [`references/print-troubleshooting.md`](references/print-troubleshooting.md
 
 | File | Load when |
 | --- | --- |
-| [`references/slicing-and-ams.md`](references/slicing-and-ams.md) | Checking `.3mf`/`.stl` bounds, multi-plate files, AMS slot mapping, nozzle/plate matching, structural slicer levers, or the **PLA / PETG / TPU slicing playbook** |
+| [`references/slicing-and-ams.md`](references/slicing-and-ams.md) | Checking `.3mf`/`.stl` bounds, multi-plate files, AMS slot mapping, nozzle/plate matching, CLI `.3mf` GUI persistence, structural slicer levers, or the **PLA / PETG / TPU slicing playbook** |
 | [`references/printer-control-and-safety.md`](references/printer-control-and-safety.md) | Using any Bambu MCP server, multi-printer selection, LAN/Developer Mode issues, camera/HMS checks, AMS drying safety, or raw G-code guards |
 | [`references/print-troubleshooting.md`](references/print-troubleshooting.md) | Triaging failed/warped/stringy prints or converting post-print caliper deltas into `cad-3d-printing` parameter updates |
