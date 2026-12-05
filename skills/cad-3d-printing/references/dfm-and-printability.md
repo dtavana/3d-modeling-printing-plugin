@@ -67,6 +67,7 @@ Drive wall and floor thicknesses from named parameters (`nozzle_d`, `layer_h`) s
 - **Metric screw clearance holes (parameterized):** Normal clearance commonly starts around `screw_d + 0.3–0.5 mm` (e.g., M3 → `3.4 mm`, M4 → `4.5 mm`, M5 → `5.5 mm`), adjusted via `hole_clearance` for specific nozzles/materials.
 - **Captive hex nut traps:** Parameterize nut across-flats (`nut_af`) + `nut_clearance` (`~0.2–0.3 mm` total starting point) and add lead-in chamfer; orient side insertion slots or pocket roofs so bridges span flat across the flats.
 - **Heat-set threaded inserts:** Model cylindrical boss holes matching the insert manufacturer's datasheet bore (commonly straight or slight taper), give generous surrounding radial wall (`>= 2.0–2.5 mm` minimum around the bore, more under pullout load), and add a shallow lead-in counterbore/chamfer to help center the insert straight.
+- **Axial fastener stack-up (blind bosses & inserts):** When bolting through a printed flange into a blind boss, enclosure standoff, or heat-set insert, parameterize screw length, washer thickness/count, clamped flange thickness, and receiving blind depth (`thread_engagement = screw_length - washer_stack - clamped_thickness`) to verify both adequate thread engagement and safe bottom-out clearance.
 - **Cantilever snap-fits:**
   - Always print the flex arm lying in the **XY plane** (deflecting across XY, never flexing across Z layer lines).
   - Taper beam thickness toward the hook tip (`~50%` taper reduces root stress concentration) and add a generous **root fillet** (`>= 0.5×` beam base thickness) at the fixed junction.
@@ -88,5 +89,5 @@ Keep printer temperatures and speed profiles out of CAD files; reflect material 
 
 Before committing to a multi-hour print with tight mating geometry (bearing seats, enclosure snap lids, dovetails, PCB standoffs):
 1. Isolate or suppress non-critical body volume (or drive a dedicated `coupon_mode` parameter / configuration) to extract a **small representative cross-section** (`5–15 min` print).
-2. Print the coupon in the **exact same orientation** and layer height intended for the final part.
-3. Measure with calipers and feed deltas back into Tier 2 allowance parameters before exporting the full assembly.
+2. Print the coupon in the **exact same orientation** and with the same critical slicer settings affecting fit (`nozzle_d`, `layer_h`, wall printing order, and X-Y hole/contour compensation) intended for the final part.
+3. Record those coupon slicer assumptions alongside the caliper measurements and feed deltas back into Tier 2 allowance parameters before exporting the full assembly — so calibration stays reproducible and is not double-applied during final slicing.

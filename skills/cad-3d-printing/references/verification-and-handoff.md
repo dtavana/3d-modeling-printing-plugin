@@ -81,6 +81,7 @@ Keep the user-facing handoff concise, structured, and immediately actionable:
 3. **Print Orientation & FDM Notes**
    - Intended bed-contact face (`+Z` direction), expected support/brim intent, critical features sized for stated nozzle/layer height (never prescribe universal temps/speeds).
    - Recommend printing a fast **fit-test coupon** first if mating tolerances are tight or print time is high.
+   - If tolerances were already tuned from a fit-test coupon, record the coupon's critical slicer assumptions (`nozzle_d`, `layer_h`, wall printing order, and zero vs. non-zero X-Y hole/contour compensation) so downstream slicing (e.g., via `bambu-lab-printing`) preserves the validated fit without double-compensating.
 4. **Verification Summary**
    - **Passed:** Rebuild/timeline health, perturbation test (parameter tested + restored), exact bounding box & body count, export file verification, any mesh/slicer checks run.
    - **Warnings / Provisional:** Any thin sections, overhang areas, or provisional physical fit.

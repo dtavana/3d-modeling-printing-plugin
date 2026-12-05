@@ -42,6 +42,7 @@ Different users run different Bambu MCP servers or slicer setups (local MQTT/FTP
 ### Telemetry Honesty Limits
 
 - **Nozzle & build plate:** Unless the printer hardware explicitly senses and reports verified nozzle metadata, treat software-reported nozzle size/material and build-plate type as **configured values** that the user should visually confirm at the printer.
+- **Non-RFID / user-configured AMS spools:** Treat assigned AMS filament profiles lacking RFID remaining-spool or sub-brand verification (e.g., null remaining percent or blank sub-brand) as **user-configured values** rather than hardware-verified filament, and confirm actual spool identity (especially for third-party spools with lower volumetric flow or temperature limits) with the user.
 - **Camera confirmation:** A camera frame helps spot obvious leftover prints or spaghetti, but lighting, angle, and dark plates can hide thin purge scraps or warped edges — always remind the user to confirm a clean build plate.
 
 ### AMS Multi-Spool Drying Safety
