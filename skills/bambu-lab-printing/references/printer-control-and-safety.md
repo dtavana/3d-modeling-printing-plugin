@@ -44,6 +44,10 @@ Different users run different Bambu MCP servers or slicer setups (local MQTT/FTP
 - **Nozzle & build plate:** Unless the printer hardware explicitly senses and reports verified nozzle metadata, treat software-reported nozzle size/material and build-plate type as **configured values** that the user should visually confirm at the printer.
 - **Camera confirmation:** A camera frame helps spot obvious leftover prints or spaghetti, but lighting, angle, and dark plates can hide thin purge scraps or warped edges — always remind the user to confirm a clean build plate.
 
+### AMS Multi-Spool Drying Safety
+
+- Before starting an AMS drying cycle for higher-temperature materials like **PETG**, inspect **every spool** loaded in that AMS unit: **PLA and TPU soften and deform at PETG drying temperatures** and must be removed first (or the drying temperature must remain capped below the lowest-softening filament present in the chamber).
+
 ---
 
 ## 4. Camera & HMS Diagnostics Workflow

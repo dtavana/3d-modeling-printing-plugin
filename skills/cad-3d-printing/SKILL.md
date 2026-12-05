@@ -53,7 +53,7 @@ Ask concise, batched questions **only** for missing inputs that materially chang
 
 1. **Purpose, environment, and mating interfaces:** What does the part hold, protect, or mount to? What are the mechanical loads, temperature/UV/chemical conditions, and insertion/removal paths?
 2. **Must-fit dimensions & hardware:** Critical measured envelope and interface dimensions — explicitly distinguishing **inside vs. outside diameter**, **radius vs. diameter**, **depth**, and **clearance vs. nominal**. If the user corrects measurements across messages or notes, record the updated measurement and mark earlier numbers superseded. Confirm fasteners, nuts, heat-set inserts, magnets, or snap-fits.
-3. **FDM process context:** Nozzle diameter, typical layer height, material family (e.g., PLA, PETG, ABS/ASA, TPU, nylon/CF — geometry considerations only, no fixed brand presets), and build volume if the part approaches bed limits.
+3. **FDM process context:** Nozzle diameter, typical layer height, material family (e.g., PLA, PETG, TPU — or confirm specs if using another filament; geometry considerations only, no fixed brand presets), and build volume if the part approaches bed limits.
    > *Scope note:* This skill focuses on **FDM** printing. If the user explicitly requests SLA/resin, SLS, or MJF instead, pause to confirm process-specific constraints (drain/escape holes, minimum walls/pins, support marks) from their printer or service datasheet before modeling.
 4. **Target CAD & deliverables:** Which CAD app (if not obvious from connected tools) and desired outputs (native editable file, `.3mf` preferred or `.stl`, `.step`, or a fast fit-test coupon).
 5. **Collaboration cadence (new or multi-feature builds only):** Explicitly ask the user how they want to proceed:

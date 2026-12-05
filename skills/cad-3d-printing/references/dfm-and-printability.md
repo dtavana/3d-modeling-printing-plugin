@@ -19,7 +19,8 @@ Read this reference before modeling or auditing any part intended for Fused Depo
 
 Drive wall and floor thicknesses from named parameters (`nozzle_d`, `layer_h`) so switching nozzles never strands thin features:
 
-- **Standing vertical walls:** Minimum **2× extrusion line width** (typically `>= 0.8–0.9 mm` on a `0.4 mm` nozzle) for small ribs/separators; **>= 3–4× line width** (`>= 1.2–1.6+ mm`) for structural enclosure walls, screw bosses, and unsupported fins.
+- **Standing vertical walls:** Minimum **2× extrusion line width** (typically `>= 0.8–0.9 mm` on a `0.4 mm` nozzle) for small ribs/separators; **>= 3–4× line width** (`>= 1.2–1.6+ mm`) for structural enclosure walls, screw bosses, and unsupported fins. Because outer walls carry far more bending load than infill, pack load-bearing walls and fastener bosses so they print mostly as continuous perimeters (and give bolted flanges solid boss/pad thickness so tightening screws never crushes sparse infill).
+- **Internal stress-riser relief:** Add a small fillet (`>= 1–2 mm` where clearances allow) to sharp 90° internal corners on brackets, ribs, and arms so bending loads do not snap cleanly at sharp notches.
 - **Horizontal floors and ceilings:** Thickness **>= 3–4× `layer_h`** (typically `>= 0.8–1.2 mm`) so bottom/top shells seal cleanly; thick enough to span infill cleanly without pillowing.
 - **Avoid unprintable slivers and knife edges:**
   - Gaps/slots narrower than ~1.5× `nozzle_d` may fuse or drop out of toolpaths.
@@ -33,6 +34,7 @@ Drive wall and floor thicknesses from named parameters (`nozzle_d`, `layer_h`) s
 - **Bed-contact edge rule:** Avoid placing fillets directly on edges touching the build plate (`Z = 0`). Bottom fillets begin near 0° slope (a ~90° overhang for the first several layers), causing sagging, curled corners, and amplified elephant's foot.
   - Use a sharp footprint when maximum bed grip is needed, or a small **45° bottom chamfer** (`0.4–1.0 mm`) to reduce elephant's-foot edge flare cleanly.
   - If a rounded edge is required aesthetically, start with a 45° chamfer on the first `1–2 mm` and transition into a fillet above it.
+  - On long flat footprints prone to corner lift, round sharp 90° exterior XY corners slightly (`1–3 mm`) or plan slicer mouse-ears/brims.
 - **Bridging:** Keep flat horizontal bridges short (`<= 10–15 mm` ideal, material-dependent) and anchored at both ends on coplanar supports. Avoid unsupported mid-air turns or circular bridges.
 - **Upside-down counterbores (sacrificial bridge trick):** When a bolt counterbore must face downward onto the build plate without supports, insert a **1-layer (`1 * layer_h`) sacrificial membrane** across the bore transition so the narrower through-hole bridges cleanly across straight lines, then punch out the single membrane layer after printing.
 
@@ -72,15 +74,13 @@ Drive wall and floor thicknesses from named parameters (`nozzle_d`, `layer_h`) s
 
 ---
 
-## 6. Material-Family Geometry Considerations
+## 6. Material-Family Geometry Considerations (PLA, PETG, TPU)
 
-Keep printer temperatures and speed profiles out of CAD files; reflect material physics only in geometry parameters:
+Keep printer temperatures and speed profiles out of CAD files; reflect material physics only in geometry parameters (if using another filament outside PLA/PETG/TPU, check its shrinkage, nozzle, and enclosure needs from its datasheet):
 
-- **PLA / PLA+:** Low warp and sharp detail, but brittle under sustained clip deflection and softens near warm enclosures/cars (`~55–60 °C`). Increase clip beam length/flex clearance or switch material for springs/high-heat parts.
-- **PETG:** More ductile for snap-fits, higher temp tolerance, but strings more easily across small tight gaps — keep print-in-place clearances slightly more generous and clean lead-ins.
-- **ABS / ASA / PC / Nylon:** Prone to corner warping and anisotropic shrinkage (`xy_shrink_comp` / `z_shrink_comp` kept separate from fit clearance). Round sharp exterior bed corners in XY, avoid long uninterrupted solid walls/floors without reliefs or generous corner radii, and plan brim/enclosure stability in the slicer.
-- **TPU (Flexible):** Poor long bridging and steep overhang sagging; avoid sharp thin overhangs, scale wall thickness to shore hardness and desired stiffness, and avoid tight narrow support channels.
-- **Fiber-Filled (CF / GF composites):** Usually printed with hardened `0.4–0.6 mm` nozzles and stiffer/more brittle Z adhesion — scale `nozzle_d`, minimum walls, and snap-fit strain limits accordingly.
+- **PLA / PLA+:** Crisp overhangs/bridges and stiff dimensional stability, but brittle under sustained snap-fit deflection and softens in warm environments (`~55–60 °C`, such as sunlit cars or hot enclosures). Lengthen/taper snap-fit beams for lower strain, or switch to PETG for flexing clips and warm parts.
+- **PETG:** More ductile for snap-fits and higher heat resistance than PLA, but strings across tight clearances — keep print-in-place gaps slightly more generous, avoid paper-thin narrow slots, and include clean lead-in chamfers.
+- **TPU (Flexible):** Design flex/grip compliance through wall thickness and internal geometry rather than fragile paper-thin skins; keep overhangs gentler and bridges shorter than PLA/PETG, and avoid enclosed support pockets because TPU supports are very difficult to remove cleanly.
 
 ---
 

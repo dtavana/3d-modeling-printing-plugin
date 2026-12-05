@@ -49,13 +49,13 @@ Safely move a verified 3D model (`.3mf`, `.stl`, `.step`) onto a Bambu Lab FDM p
 
 ## Stage 1 — File & Slicing Preparation
 
-Read [`references/slicing-and-ams.md`](references/slicing-and-ams.md) when preparing or verifying printable files.
+Read [`references/slicing-and-ams.md`](references/slicing-and-ams.md) before configuring slicing or verifying printable files — it includes the **PLA / PETG / TPU slicing playbook** (heat-creep venting, Smooth PEI glue release layers, non-crossing infill, PLA↔PETG support interfaces, and AMS drying checks).
 
 1. **Check input geometry & scale:** Confirm `.3mf` (preferred) or `.stl`/`.step` bounds in `mm` fit the target printer's printable volume and look manifold/intact. Note `.3mf` plate count and target plate index when multiple plates exist.
-2. **Verify print intent:** Align orientation, wall loops, infill, supports, and brim/mouse-ears with the part's mechanical loads and bed-contact footprint (from user requirements or `cad-3d-printing` handoff).
+2. **Verify print intent & material playbook:** Align orientation, wall loops (`3–6`), non-crossing infill (`Gyroid` / `Cross Hatch`), seam placement, supports, cooling/aux fan, and brim/mouse-ears with the part's loads and filament (**PLA**, **PETG**, or **TPU**; confirm specs explicitly if printing another engineering filament).
 3. **Match filament, nozzle & plate:**
-   - Map sliced filament requirement to an actual loaded AMS tray or external spool (flag mismatches, low remaining filament, TPU/abrasive AMS tube incompatibilities, or unverified filament drying needs).
-   - Confirm sliced nozzle diameter and material compatibility (e.g., hardened nozzle for CF/GF composites) and physical build plate type.
+   - Map sliced filament requirement to an actual loaded AMS tray or external spool (flag mismatches, low remaining filament, soft TPU in AMS paths, or unverified drying for PETG/TPU; verify multi-spool AMS temp limits before drying).
+   - Confirm sliced nozzle diameter/type and physical build plate type (including glue release layer on Smooth PEI for PETG/TPU).
 4. **Verify sliced output:** When slicing via CLI or inspecting a `.gcode.3mf`, check sliced metadata (`printer_model`, `nozzle_diameter`, `filament_type`, nozzle/bed temps, estimated print time, filament weight) to rule out profile mismatches. If no slicer CLI is available, guide the user cleanly through the exact checks inside Bambu Studio / OrcaSlicer.
 
 ---
@@ -87,7 +87,7 @@ Read [`references/printer-control-and-safety.md`](references/printer-control-and
 3. **Mid-print interventions:**
    - **Pause / Resume / Skip Loose Object:** Confirm exact target printer (and exact object ID/name when skipping an object on a multi-part plate).
    - **Stop / Cancel / Emergency Halt:** Require confirmation for destructive cancellations unless the user explicitly issued an immediate stop command ("stop the print now").
-   - **Drying / Heating / Axis Moves:** Always require explicit confirmation with exact target temperatures/durations before sending.
+   - **Drying / Heating / Axis Moves:** Always require explicit confirmation with exact target temperatures/durations before sending (never dry PETG with PLA or TPU left inside the same AMS chamber).
 
 ---
 
@@ -96,9 +96,9 @@ Read [`references/printer-control-and-safety.md`](references/printer-control-and
 Read [`references/print-troubleshooting.md`](references/print-troubleshooting.md) when evaluating print quality or fit results.
 
 1. **Triage printer/slicer vs. CAD issues:**
-   - Fix bed adhesion, plate choice, moisture/stringing, brim, support removal, or flow calibration in **slicer/printer prep**.
-   - Fix undersized bores, tight/loose mating clearances, weak Z-oriented clips, unprintable overhangs, or thin missing walls in **CAD**.
-2. **Bridge caliper results back to `cad-3d-printing`:** Measure finished dimensions with calipers (distinguishing first-layer elephant's foot from uniform XY fit delta or Z shrinkage), then hand off exact measured deltas to the **`cad-3d-printing`** skill so only Tier 2 clearance/compensation parameters are adjusted while nominal measured inputs stay intact.
+   - Fix bed adhesion, plate release, heat-creep venting, moisture/stringing, non-crossing infill, brim, support removal, or flow/X-Y compensation in **slicer/printer prep**.
+   - Fix undersized bores, tight/loose mating clearances, stress-riser corners, weak Z-oriented clips, unprintable overhangs, or thin missing walls in **CAD**.
+2. **Bridge caliper results back to `cad-3d-printing`:** Measure finished dimensions with calipers (distinguishing first-layer elephant's foot from uniform XY fit delta or shrinkage), then hand off exact measured deltas to the **`cad-3d-printing`** skill so only Tier 2 clearance/compensation parameters are adjusted while nominal measured inputs stay intact.
 
 ---
 
@@ -106,6 +106,6 @@ Read [`references/print-troubleshooting.md`](references/print-troubleshooting.md
 
 | File | Load when |
 | --- | --- |
-| [`references/slicing-and-ams.md`](references/slicing-and-ams.md) | Checking `.3mf`/`.stl` bounds, multi-plate files, AMS slot mapping, nozzle/plate matching, or slicer metadata |
-| [`references/printer-control-and-safety.md`](references/printer-control-and-safety.md) | Using any Bambu MCP server, multi-printer selection, LAN/Developer Mode issues, camera/HMS checks, or raw G-code guards |
+| [`references/slicing-and-ams.md`](references/slicing-and-ams.md) | Checking `.3mf`/`.stl` bounds, multi-plate files, AMS slot mapping, nozzle/plate matching, structural slicer levers, or the **PLA / PETG / TPU slicing playbook** |
+| [`references/printer-control-and-safety.md`](references/printer-control-and-safety.md) | Using any Bambu MCP server, multi-printer selection, LAN/Developer Mode issues, camera/HMS checks, AMS drying safety, or raw G-code guards |
 | [`references/print-troubleshooting.md`](references/print-troubleshooting.md) | Triaging failed/warped/stringy prints or converting post-print caliper deltas into `cad-3d-printing` parameter updates |
