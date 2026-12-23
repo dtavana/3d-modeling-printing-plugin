@@ -21,6 +21,7 @@ Guide parts from rough idea or existing CAD model to a parametric, FDM-printable
 - **Verify with numbers and rebuild health.** Confirm sketch profiles, feature/timeline health, body counts, bounding boxes, volumes, and clearances numerically — never rely on screenshots or generic `ok: true` flags alone.
 - **Honest evidence boundaries.** Report CAD geometry checks, export integrity, mesh/slicer checks, and physical fit separately. CAD success proves neither slicer readiness nor physical fit.
 - **Preserve native editable CAD.** Always keep an editable parametric source (`.f3d`/`.f3z`, `.SLDPRT`/`.SLDASM`, etc.) alongside `.3mf` or `.stl` print exports.
+- **Map all 6 faces before enclosing hardware.** For any mount, bracket, clamshell, or enclosure holding an electronic device, confirm every port, power jack, button, LED, vent, and plug-body clearance across all 6 faces (top, bottom, front, back, left, right) via photos or explicit confirmation before modeling—never span solid walls, retention lips, or rails across an unverified face.
 
 ## Quick Routing
 
@@ -52,6 +53,7 @@ Ask concise, batched questions **only** for missing inputs that materially chang
 ### What to Confirm (Skip What Is Already Clear)
 
 1. **Purpose, environment, and mating interfaces:** What does the part hold, protect, or mount to? What are the mechanical loads, temperature/UV/chemical conditions, and insertion/removal paths?
+   - **6-face keep-out map (electronic hardware):** Before enclosing or strapping down any powered device, confirm the location of every port, power jack, toggle/power button, status LED, vent, and cable plug body across all 6 faces (top, bottom, front, back, left, right) from photos or explicit user confirmation so retention lips and rails leave every functional zone open.
 2. **Must-fit dimensions & hardware:** Critical measured envelope and interface dimensions — explicitly distinguishing **inside vs. outside diameter**, **radius vs. diameter**, **depth**, and **clearance vs. nominal**. If the user corrects measurements across messages or notes, record the updated measurement and mark earlier numbers superseded. Confirm fasteners, nuts, heat-set inserts, magnets, or snap-fits.
 3. **FDM process context:** Nozzle diameter, typical layer height, material family (e.g., PLA, PETG, TPU — or confirm specs if using another filament; geometry considerations only, no fixed brand presets), and build volume if the part approaches bed limits.
    > *Scope note:* This skill focuses on **FDM** printing. If the user explicitly requests SLA/resin, SLS, or MJF instead, pause to confirm process-specific constraints (drain/escape holes, minimum walls/pins, support marks) from their printer or service datasheet before modeling.
