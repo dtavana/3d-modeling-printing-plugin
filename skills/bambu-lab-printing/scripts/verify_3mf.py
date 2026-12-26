@@ -96,6 +96,9 @@ MATERIAL_NOZZLE_BOUNDS = {
 }
 
 ZERO_AUX_MATERIALS = {"PETG", "TPU"}
+KNOWN_MATERIAL_FAMILIES = ("PETG", "TPU", "PLA", "ABS", "ASA", "PVA", "HIPS", "PC", "PA")
+NON_PRINTING_PART_SUBTYPES = {"negative_part", "support_blocker", "support_enforcer"}
+PLATE_GCODE_ID_RE = re.compile(r"^Metadata/plate_(\d+)\.gcode$", re.IGNORECASE)
 
 TOKEN_RE = re.compile(r"([A-Za-z])([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
 SET_FILAMENT_TYPE_RE = re.compile(r"\bM1002\s+set_filament_type\s*:\s*([A-Za-z0-9_+\- ]+)", re.IGNORECASE)
@@ -140,7 +143,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--expect-material",
-        help="Optional expected filament material family (e.g., PLA, PETG, TPU).",
+        help=(
+            "Optional expected filament material family (e.g., PLA, PETG, TPU, "
+            "or comma-separated per-slot expectations like PLA,PETG,TPU)."
+        ),
     )
     parser.add_argument(
         "--expect-aux-max",
@@ -163,11 +169,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Allow .3mf files with plate_count != 1.",
     )
     parser.add_argument(
+        "--expect-plates",
+        type=int,
+        default=None,
+        help="Assert an exact plate count across input, sliced_plates, round-trip model_settings, and plate G-codes.",
+    )
+    parser.add_argument(
         "--no-slice",
         action="store_true",
         help="Skip the slicer round-trip (run metadata/hygiene checks only).",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.expect_plates is not None and args.expect_plates < 1:
+        parser.error("--expect-plates must be >= 1")
+    return args
 
 
 def expand_input_files(patterns: list[str]) -> tuple[list[pathlib.Path], list[str]]:
@@ -244,11 +259,149 @@ def normalize_material_family(raw: str | None) -> str:
     token = raw.strip().upper()
     if not token:
         return ""
-    for prefix in ("PETG", "TPU", "PLA", "ABS", "ASA", "PC", "PA", "PVA", "HIPS"):
-        if token == prefix or re.match(rf"^{prefix}(?:[^A-Z]|$)", token):
+    base = token.split("@", 1)[0].strip() or token
+    for prefix in KNOWN_MATERIAL_FAMILIES:
+        if base == prefix or re.match(rf"^{prefix}(?:[^A-Z]|$)", base):
             return prefix
-    parts = re.split(r"[\s\-_/]+", token)
-    return parts[0] if parts else token
+    for family in KNOWN_MATERIAL_FAMILIES:
+        if re.search(rf"(?<![A-Z]){family}(?![A-Z])", base):
+            return family
+    parts = re.split(r"[\s\-_/]+", base)
+    return parts[0] if parts else base
+
+
+def resolve_slot_materials(cfg: dict[str, Any]) -> list[tuple[str, str]]:
+    fil_types_raw = as_list(cfg.get("filament_type"))
+    fil_ids_raw = as_list(cfg.get("filament_settings_id"))
+    count = max(len(fil_types_raw), len(fil_ids_raw))
+    resolved: list[tuple[str, str]] = []
+    for idx in range(count):
+        ft = (
+            str(fil_types_raw[idx]).strip()
+            if idx < len(fil_types_raw) and fil_types_raw[idx] is not None
+            else ""
+        )
+        fid = (
+            str(fil_ids_raw[idx]).strip()
+            if idx < len(fil_ids_raw) and fil_ids_raw[idx] is not None
+            else ""
+        )
+        raw_label = ft if ft else fid
+        fam = normalize_material_family(ft) if ft else ""
+        if (not fam or fam not in KNOWN_MATERIAL_FAMILIES) and fid:
+            fid_fam = normalize_material_family(fid)
+            if fid_fam in KNOWN_MATERIAL_FAMILIES or not fam:
+                fam = fid_fam
+                if not ft:
+                    raw_label = fid
+        resolved.append((raw_label, fam))
+    return resolved
+
+
+def parse_positive_int(val: Any) -> int | None:
+    if val is None:
+        return None
+    text = str(val).strip()
+    if not text:
+        return None
+    try:
+        parsed = int(text)
+    except ValueError:
+        return None
+    return parsed if parsed >= 1 else None
+
+
+def evaluate_plate_count(
+    count: int,
+    *,
+    allow_multiplate: bool,
+    expect_plates: int | None,
+) -> tuple[bool, str]:
+    if expect_plates is not None:
+        ok = count == expect_plates
+        return ok, ("" if ok else f" (expected {expect_plates})")
+    if allow_multiplate:
+        ok = count >= 1
+        return ok, ("" if ok else " (expected >= 1)")
+    ok = count == 1
+    return ok, ("" if ok else " (expected 1)")
+
+
+def extract_plate_id_from_gcode_path(path: str) -> int | None:
+    m = PLATE_GCODE_ID_RE.match(path)
+    return int(m.group(1)) if m else None
+
+
+def format_plate_label(plate_id: int, plater_name: str) -> str:
+    clean_name = plater_name.strip()
+    if clean_name:
+        if clean_name.lower().startswith(f"plate {plate_id}"):
+            return clean_name
+        return f"Plate {plate_id} - {clean_name}"
+    return f"Plate {plate_id}"
+
+
+def format_slot_aux(cfg: dict[str, Any], slot_indices: list[int]) -> str:
+    aux_list = as_list(cfg.get("additional_cooling_fan_speed"))
+    if not aux_list:
+        return "missing"
+    parts: list[str] = []
+    for idx in slot_indices:
+        if 0 <= idx < len(aux_list) and aux_list[idx] is not None:
+            parts.append(f"{str(aux_list[idx]).strip().rstrip('%')}%")
+        else:
+            parts.append("missing")
+    return "/".join(parts) if parts else "missing"
+
+
+def parse_duration_seconds(text: str | None) -> int | None:
+    if not text:
+        return None
+    s = text.strip().lower()
+    if not s or s == "n/a":
+        return None
+    colon_m = re.fullmatch(r"(\d+):(\d{1,2})(?::(\d{1,2}))?", s)
+    if colon_m:
+        if colon_m.group(3) is not None:
+            return (
+                int(colon_m.group(1)) * 3600
+                + int(colon_m.group(2)) * 60
+                + int(colon_m.group(3))
+            )
+        return int(colon_m.group(1)) * 60 + int(colon_m.group(2))
+    total = 0
+    matched = False
+    for num_str, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([dhms])", s):
+        matched = True
+        val = float(num_str)
+        if unit == "d":
+            total += int(round(val * 86400))
+        elif unit == "h":
+            total += int(round(val * 3600))
+        elif unit == "m":
+            total += int(round(val * 60))
+        elif unit == "s":
+            total += int(round(val))
+    return total if matched else None
+
+
+def format_duration_seconds(total: int) -> str:
+    hrs, rem = divmod(max(0, int(round(total))), 3600)
+    mins, secs = divmod(rem, 60)
+    if hrs:
+        return f"{hrs}h {mins}m {secs}s"
+    if mins:
+        return f"{mins}m {secs}s"
+    return f"{secs}s"
+
+
+def parse_grams_value(text: str | None) -> float | None:
+    if not text:
+        return None
+    cleaned = text.strip()
+    if cleaned.lower().endswith("g"):
+        cleaned = cleaned[:-1].strip()
+    return parse_number(cleaned)
 
 
 def material_matches(actual_raw: str | None, expected_family: str) -> bool:
@@ -296,14 +449,110 @@ def strip_tag_ns(tag: str) -> str:
     return tag.rsplit("}", 1)[-1] if "}" in tag else tag
 
 
+def direct_metadata_map(elem: ET.Element) -> dict[str, str]:
+    meta: dict[str, str] = {}
+    for child in elem:
+        if strip_tag_ns(child.tag) == "metadata":
+            key = child.attrib.get("key")
+            if key is not None:
+                meta[key] = child.attrib.get("value", "")
+    return meta
+
+
+def parse_model_settings(root: ET.Element) -> dict[str, Any]:
+    objects: dict[str, dict[str, Any]] = {}
+    for elem in root.iter():
+        if strip_tag_ns(elem.tag) != "object":
+            continue
+        obj_id = elem.attrib.get("id", "").strip()
+        if not obj_id:
+            continue
+        obj_meta = direct_metadata_map(elem)
+        obj_extruder = parse_positive_int(obj_meta.get("extruder"))
+        obj_slot = (obj_extruder - 1) if obj_extruder is not None else 0
+        obj_brim = obj_meta.get("brim_type", "").strip().lower() or None
+        obj_name = obj_meta.get("name", "").strip()
+
+        part_slots: list[int] = []
+        has_printable_part = False
+        for child in elem:
+            if strip_tag_ns(child.tag) != "part":
+                continue
+            subtype = child.attrib.get("subtype", "normal_part").strip().lower()
+            if subtype in NON_PRINTING_PART_SUBTYPES:
+                continue
+            has_printable_part = True
+            part_meta = direct_metadata_map(child)
+            part_ext = parse_positive_int(part_meta.get("extruder"))
+            slot = (part_ext - 1) if part_ext is not None else obj_slot
+            if slot not in part_slots:
+                part_slots.append(slot)
+
+        obj_slots = part_slots if has_printable_part else [obj_slot]
+        objects[obj_id] = {
+            "id": obj_id,
+            "name": obj_name,
+            "extruder_slot": obj_slot,
+            "slots": obj_slots,
+            "brim_type": obj_brim,
+        }
+
+    plates: list[dict[str, Any]] = []
+    plates_by_id: dict[int, dict[str, Any]] = {}
+    seq_idx = 0
+    for elem in root.iter():
+        if strip_tag_ns(elem.tag) != "plate":
+            continue
+        seq_idx += 1
+        plate_meta = direct_metadata_map(elem)
+        plate_id = parse_positive_int(plate_meta.get("plater_id")) or seq_idx
+        plater_name = plate_meta.get("plater_name", "").strip()
+
+        object_ids: list[str] = []
+        for child in elem:
+            if strip_tag_ns(child.tag) != "model_instance":
+                continue
+            mi_meta = direct_metadata_map(child)
+            oid = mi_meta.get("object_id", "").strip() or child.attrib.get("object_id", "").strip()
+            if oid and oid not in object_ids:
+                object_ids.append(oid)
+
+        plate_slots: list[int] = []
+        plate_brim_overrides: list[str | None] = []
+        for oid in object_ids:
+            obj_info = objects.get(oid)
+            if obj_info is None:
+                continue
+            for slot in obj_info["slots"]:
+                if slot not in plate_slots:
+                    plate_slots.append(slot)
+            plate_brim_overrides.append(obj_info["brim_type"])
+
+        if not plate_slots:
+            plate_slots = [0]
+
+        plate_info = {
+            "plate_id": plate_id,
+            "plater_name": plater_name,
+            "object_ids": object_ids,
+            "slots": plate_slots,
+            "brim_overrides": plate_brim_overrides,
+        }
+        plates.append(plate_info)
+        plates_by_id[plate_id] = plate_info
+
+    return {"objects": objects, "plates": plates, "plates_by_id": plates_by_id}
+
+
 def check_model_settings_xml(
     xml_text: str,
     *,
     forbid_gcode_file: bool,
     allow_multiplate: bool,
+    expect_plates: int | None = None,
     label: str,
     add_check,
-) -> None:
+) -> dict[str, Any] | None:
     if forbid_gcode_file and GCODE_FILE_METADATA_RE.search(xml_text):
         add_check(f"{label}:gcode_file_metadata", False, "found forbidden <metadata key=\"gcode_file\" .../>")
     elif forbid_gcode_file:
@@ -313,7 +562,7 @@ def check_model_settings_xml(
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         add_check(f"{label}:xml_parse", False, f"invalid XML: {exc}")
-        return
+        return None
 
     if forbid_gcode_file:
         bad_meta = [
@@ -324,13 +573,18 @@ def check_model_settings_xml(
         if bad_meta:
             add_check(f"{label}:gcode_file_xml", False, f"found {len(bad_meta)} gcode_file metadata element(s)")
 
-    plates = [elem for elem in root.iter() if strip_tag_ns(elem.tag) == "plate"]
-    if plates:
-        ok = allow_multiplate or len(plates) == 1
+    model_info = parse_model_settings(root)
+    plates = model_info["plates"]
+    if plates or expect_plates is not None:
+        ok, suffix = evaluate_plate_count(
+            len(plates),
+            allow_multiplate=allow_multiplate,
+            expect_plates=expect_plates,
+        )
         add_check(
             f"{label}:plate_count",
             ok,
-            f"found {len(plates)} plate(s)" + (" (expected 1)" if not ok else ""),
+            f"found {len(plates)} plate(s){suffix}",
         )
 
     mesh_stats = [elem for elem in root.iter() if strip_tag_ns(elem.tag) == "mesh_stat"]
@@ -355,6 +609,7 @@ def check_model_settings_xml(
             True,
             f"{len(mesh_stats)} mesh_stat entries clean (degenerate_facets=0, backwards_edges=0)",
         )
+    return model_info
 
 
 def check_material_and_aux(
@@ -365,60 +620,119 @@ def check_material_and_aux(
     allow_aux: bool,
     label: str,
     add_check,
-) -> tuple[str, str]:
-    fil_types_raw = as_list(cfg.get("filament_type"))
-    fil_ids_raw = as_list(cfg.get("filament_settings_id"))
-    if not fil_types_raw and fil_ids_raw:
-        fil_types = [str(x) for x in fil_ids_raw]
-    else:
-        fil_types = [str(x) for x in fil_types_raw]
-    primary_raw = fil_types[0] if fil_types else ""
-    primary_family = normalize_material_family(primary_raw)
+) -> tuple[str, str, dict[int, bool]]:
+    slot_materials = resolve_slot_materials(cfg)
+    primary_raw, primary_family = slot_materials[0] if slot_materials else ("", "")
 
     if expect_material:
-        mat_ok = material_matches(primary_raw, expect_material)
-        add_check(
-            f"{label}:expected_material",
-            mat_ok,
-            f"filament_type[0]={primary_raw!r} vs expected {expect_material!r}",
-        )
+        if "," in expect_material:
+            expected_slots = [p.strip() for p in expect_material.split(",") if p.strip()]
+            if len(slot_materials) != len(expected_slots):
+                add_check(
+                    f"{label}:expected_material",
+                    False,
+                    f"got {len(slot_materials)} slot(s) {[r for r, _ in slot_materials]} "
+                    f"vs expected {len(expected_slots)} {expected_slots}",
+                )
+            else:
+                mismatches = [
+                    f"slot {i}={slot_materials[i][0]!r} vs {expected_slots[i]!r}"
+                    for i in range(len(expected_slots))
+                    if not material_matches(slot_materials[i][0], expected_slots[i])
+                ]
+                add_check(
+                    f"{label}:expected_material",
+                    not mismatches,
+                    f"slots={[r for r, _ in slot_materials]} match {expected_slots}"
+                    if not mismatches
+                    else "; ".join(mismatches),
+                )
+        elif len(slot_materials) <= 1:
+            mat_ok = material_matches(primary_raw, expect_material)
+            add_check(
+                f"{label}:expected_material",
+                mat_ok,
+                f"filament_type[0]={primary_raw!r} vs expected {expect_material!r}",
+            )
+        else:
+            matched_slots = [
+                f"slot {i} ({raw})"
+                for i, (raw, _) in enumerate(slot_materials)
+                if material_matches(raw, expect_material)
+            ]
+            add_check(
+                f"{label}:expected_material",
+                bool(matched_slots),
+                f"matched {matched_slots} for {expect_material!r}"
+                if matched_slots
+                else f"no slot in {[r for r, _ in slot_materials]} matches {expect_material!r}",
+            )
 
     aux_raw = cfg.get("additional_cooling_fan_speed")
     aux_list = as_list(aux_raw)
-    aux_display = "missing"
     if not aux_list:
         add_check(f"{label}:aux_fan", False, "additional_cooling_fan_speed is missing or empty")
-        return primary_family, aux_display
+        return primary_family, "missing", {i: False for i in range(len(slot_materials))}
 
-    aux_display = str(aux_list[0]).strip() + "%"
+    if len(aux_list) == 1:
+        aux_display = f"{str(aux_list[0]).strip().rstrip('%')}%"
+    else:
+        aux_display = "/".join(f"{str(v).strip().rstrip('%')}%" for v in aux_list)
+
     aux_failures: list[str] = []
-    for idx, val in enumerate(aux_list):
-        num = parse_number(val)
-        if num is None:
-            aux_failures.append(f"slot {idx} non-numeric value {val!r}")
-            continue
-        slot_raw = fil_types[idx] if idx < len(fil_types) else primary_raw
-        slot_family = normalize_material_family(slot_raw)
-        if expect_aux_max is not None:
-            if num > expect_aux_max:
-                aux_failures.append(
-                    f"slot {idx} ({slot_raw or 'unknown'}) aux={val}% > max {expect_aux_max}%"
+    slot_aux_passed: dict[int, bool] = {}
+    slot_summaries: list[str] = []
+    total_slots = max(len(slot_materials), len(aux_list))
+    for idx in range(total_slots):
+        slot_raw, slot_family = slot_materials[idx] if idx < len(slot_materials) else ("", "")
+        slot_ok = True
+        if idx >= len(aux_list):
+            slot_ok = False
+            aux_failures.append(
+                f"slot {idx} ({slot_raw or 'unknown'}) missing additional_cooling_fan_speed entry"
+            )
+            slot_summaries.append(f"slot {idx} ({slot_family or 'unknown'})=missing")
+        else:
+            val = aux_list[idx]
+            num = parse_number(val)
+            if num is None:
+                slot_ok = False
+                aux_failures.append(f"slot {idx} non-numeric value {val!r}")
+                slot_summaries.append(f"slot {idx} ({slot_family or 'unknown'})={val!r}")
+            else:
+                if expect_aux_max is not None and num > expect_aux_max:
+                    slot_ok = False
+                    aux_failures.append(
+                        f"slot {idx} ({slot_raw or 'unknown'}) aux={val}% > max {expect_aux_max}%"
+                    )
+                if slot_family in ZERO_AUX_MATERIALS and not allow_aux and num != 0:
+                    slot_ok = False
+                    aux_failures.append(
+                        f"slot {idx} ({slot_raw}) aux={val}% (must be 0% unless --allow-aux)"
+                    )
+                slot_summaries.append(
+                    f"slot {idx} ({slot_family or slot_raw or 'unknown'})={str(val).strip().rstrip('%')}%"
                 )
-        elif slot_family in ZERO_AUX_MATERIALS and not allow_aux:
-            if num != 0:
-                aux_failures.append(
-                    f"slot {idx} ({slot_raw}) aux={val}% (must be 0% unless --allow-aux)"
-                )
+        slot_aux_passed[idx] = slot_ok
 
     if aux_failures:
         add_check(f"{label}:aux_fan", False, "; ".join(aux_failures))
     else:
-        rule = f"<= {expect_aux_max}%" if expect_aux_max is not None else "material rule ok"
-        add_check(f"{label}:aux_fan", True, f"aux={aux_list} ({rule})")
-    return primary_family, aux_display
+        rule = f"<= {expect_aux_max}% & material rules ok" if expect_aux_max is not None else "material rule ok"
+        detail = (
+            f"aux={aux_list} ({rule})"
+            if total_slots <= 1
+            else f"aux=[{', '.join(slot_summaries)}] ({rule})"
+        )
+        add_check(f"{label}:aux_fan", True, detail)
+    return primary_family, aux_display, slot_aux_passed
 
 
-def extract_expected_bed_temps(cfg: dict[str, Any]) -> tuple[list[float], str]:
+def extract_expected_bed_temps(
+    cfg: dict[str, Any],
+    slot_indices: list[int] | None = None,
+) -> tuple[list[float], str]:
+    indices = slot_indices if slot_indices is not None else [0]
     bed_type_raw = str(cfg.get("curr_bed_type", "")).strip()
     bed_key = bed_type_raw.lower()
     keys = BED_TYPE_TO_KEYS.get(bed_key)
@@ -445,27 +759,43 @@ def extract_expected_bed_temps(cfg: dict[str, Any]) -> tuple[list[float], str]:
     temps: list[float] = []
     for k in keys:
         vals = as_list(cfg.get(k))
-        if vals:
-            num = parse_number(vals[0])
-            if num is not None:
-                temps.append(num)
+        for idx in indices:
+            if 0 <= idx < len(vals):
+                num = parse_number(vals[idx])
+                if num is not None and num not in temps:
+                    temps.append(num)
     return temps, bed_type_raw
 
 
-def extract_expected_nozzle_temps(cfg: dict[str, Any]) -> list[float]:
+def extract_expected_nozzle_temps(
+    cfg: dict[str, Any],
+    slot_indices: list[int] | None = None,
+) -> list[float]:
+    indices = slot_indices if slot_indices is not None else [0]
     temps: list[float] = []
     for k in ("nozzle_temperature_initial_layer", "nozzle_temperature"):
         vals = as_list(cfg.get(k))
-        if vals:
-            num = parse_number(vals[0])
-            if num is not None:
-                temps.append(num)
+        for idx in indices:
+            if 0 <= idx < len(vals):
+                num = parse_number(vals[idx])
+                if num is not None and num not in temps:
+                    temps.append(num)
     return temps
 
 
-def extract_expected_nozzle_range_high(cfg: dict[str, Any]) -> float | None:
+def extract_expected_nozzle_range_high(
+    cfg: dict[str, Any],
+    slot_indices: list[int] | None = None,
+) -> float | None:
+    indices = slot_indices if slot_indices is not None else [0]
     vals = as_list(cfg.get("nozzle_temperature_range_high"))
-    return parse_number(vals[0]) if vals else None
+    found: list[float] = []
+    for idx in indices:
+        if 0 <= idx < len(vals):
+            num = parse_number(vals[idx])
+            if num is not None:
+                found.append(num)
+    return max(found) if found else None
 
 
 def extract_time_and_grams_from_gcode(gcode_text: str) -> tuple[str | None, str | None]:
@@ -523,17 +853,45 @@ def extract_time_and_grams_from_slice_info(zf: zipfile.ZipFile) -> tuple[str | N
 
     time_str: str | None = None
     if pred_sec is not None:
-        total = int(round(pred_sec))
-        hrs, rem = divmod(total, 3600)
-        mins, secs = divmod(rem, 60)
-        if hrs:
-            time_str = f"{hrs}h {mins}m {secs}s"
-        elif mins:
-            time_str = f"{mins}m {secs}s"
-        else:
-            time_str = f"{secs}s"
+        time_str = format_duration_seconds(int(round(pred_sec)))
     grams_str = f"{weight_g:.2f}g" if weight_g is not None else None
     return time_str, grams_str
+
+
+def extract_per_plate_time_and_grams_from_slice_info(
+    zf: zipfile.ZipFile,
+) -> dict[int, tuple[str | None, str | None]]:
+    if "Metadata/slice_info.config" not in zf.namelist():
+        return {}
+    try:
+        xml_text = zf.read("Metadata/slice_info.config").decode("utf-8", errors="replace")
+        root = ET.fromstring(xml_text)
+    except (KeyError, ET.ParseError):
+        return {}
+
+    per_plate: dict[int, tuple[str | None, str | None]] = {}
+    seq_idx = 0
+    for elem in root.iter():
+        if strip_tag_ns(elem.tag) != "plate":
+            continue
+        seq_idx += 1
+        meta = direct_metadata_map(elem)
+        plate_id = parse_positive_int(meta.get("index")) or seq_idx
+        pred_sec = parse_number(meta.get("prediction"))
+        weight_g = parse_number(meta.get("weight"))
+        if weight_g is None:
+            fil_weights: list[float] = []
+            for child in elem.iter():
+                if strip_tag_ns(child.tag) == "filament":
+                    w = parse_number(child.attrib.get("used_g"))
+                    if w is not None:
+                        fil_weights.append(w)
+            if fil_weights:
+                weight_g = sum(fil_weights)
+        time_str = format_duration_seconds(int(round(pred_sec))) if pred_sec is not None else None
+        grams_str = f"{weight_g:.2f}g" if weight_g is not None else None
+        per_plate[plate_id] = (time_str, grams_str)
+    return per_plate
 
 
 def audit_gcode(
@@ -542,11 +900,50 @@ def audit_gcode(
     rt_cfg: dict[str, Any],
     material_family: str,
     add_check,
+    *,
+    slot_indices: list[int] | None = None,
+    plate_brim_overrides: list[str | None] | None = None,
+    plate_id: int | None = None,
+    plate_label: str = "",
 ) -> dict[str, Any]:
-    brim_type = str(rt_cfg.get("brim_type", "")).strip().lower()
-    exp_nozzle_temps = extract_expected_nozzle_temps(rt_cfg)
-    nozzle_range_high = extract_expected_nozzle_range_high(rt_cfg)
-    exp_bed_temps, bed_type = extract_expected_bed_temps(rt_cfg)
+    prefix = f"gcode[{plate_name}]"
+    slot_materials = resolve_slot_materials(rt_cfg)
+    num_slots = len(slot_materials)
+    requested_slots = list(slot_indices) if slot_indices is not None else [0]
+    if num_slots > 0:
+        bad_slots = [s for s in requested_slots if s < 0 or s >= num_slots]
+        if bad_slots:
+            add_check(
+                f"{prefix}:extruder_slot_range",
+                False,
+                f"plate references out-of-range extruder slot(s) {bad_slots} (available 0..{num_slots - 1})",
+            )
+        valid_slots = [s for s in requested_slots if 0 <= s < num_slots] or [0]
+    else:
+        valid_slots = requested_slots or [0]
+
+    expected_families: list[str] = []
+    for s in valid_slots:
+        if s < num_slots:
+            fam = slot_materials[s][1]
+            if fam and fam not in expected_families:
+                expected_families.append(fam)
+    if not expected_families and material_family:
+        expected_families = [material_family]
+
+    global_brim = str(rt_cfg.get("brim_type", "")).strip().lower()
+    effective_brims: list[str] = []
+    if plate_brim_overrides:
+        effective_brims = [(b if b else global_brim) for b in plate_brim_overrides]
+        require_no_brim = all(b == "no_brim" for b in effective_brims)
+        override_allows_brim = (global_brim == "no_brim") and not require_no_brim
+    else:
+        require_no_brim = global_brim == "no_brim"
+        override_allows_brim = False
+
+    exp_nozzle_temps = extract_expected_nozzle_temps(rt_cfg, valid_slots)
+    nozzle_range_high = extract_expected_nozzle_range_high(rt_cfg, valid_slots)
+    exp_bed_temps, bed_type = extract_expected_bed_temps(rt_cfg, valid_slots)
     exp_pos_bed = [t for t in exp_bed_temps if t > 0]
 
     has_brim_feature = False
@@ -642,14 +1039,23 @@ def audit_gcode(
                 if modal_f is not None and modal_f > 0:
                     feature_speeds.setdefault(current_feature, []).append(modal_f / 60.0)
 
-    prefix = f"gcode[{plate_name}]"
-
-    # Brim check
-    if brim_type == "no_brim":
+    # Brim check (respecting object-level brim_type overrides when present)
+    if require_no_brim:
+        brim_reason = (
+            "brim_type='no_brim'"
+            if global_brim == "no_brim"
+            else f"object brim_type override(s) {effective_brims}"
+        )
         add_check(
             f"{prefix}:no_brim",
             not has_brim_feature,
-            "absent" if not has_brim_feature else "found '; FEATURE: Brim' with brim_type='no_brim'",
+            "absent" if not has_brim_feature else f"found '; FEATURE: Brim' with {brim_reason}",
+        )
+    elif override_allows_brim:
+        add_check(
+            f"{prefix}:no_brim",
+            True,
+            f"object-level brim_type override(s) {effective_brims} permit '; FEATURE: Brim'",
         )
 
     # M1002 set_filament_type check (ignore intermediate UNKNOWN emitted by P2S start G-code)
@@ -666,7 +1072,8 @@ def audit_gcode(
         matched = [
             ft
             for ft in active_filament_types
-            if not material_family or material_matches(ft, material_family)
+            if not expected_families
+            or any(material_matches(ft, fam) for fam in expected_families)
         ]
         ok = len(matched) == len(active_filament_types)
         filtered_note = (
@@ -674,10 +1081,15 @@ def audit_gcode(
             if len(active_filament_types) != len(filament_types_seen)
             else ""
         )
+        expected_desc = (
+            expected_families[0]
+            if len(expected_families) == 1
+            else (str(expected_families) if expected_families else "any")
+        )
         add_check(
             f"{prefix}:m1002_filament_type",
             ok,
-            f"active={active_filament_types}, expected family={material_family or 'any'}{filtered_note}",
+            f"active={active_filament_types}, expected family={expected_desc}{filtered_note}",
         )
 
     # Generic un-templated M109 S205 check
@@ -713,19 +1125,18 @@ def audit_gcode(
         add_check(f"{prefix}:nozzle_temp", False, "no positive executable M104/M109 temperature commands")
     else:
         max_nz = max(pos_nozzle)
-        hit_print_temp = True
+        per_slot_temps = [extract_expected_nozzle_temps(rt_cfg, [s]) for s in valid_slots]
+        hit_print_temp = all(
+            any(abs(actual - exp) <= 5.0 for actual in pos_nozzle for exp in s_temps)
+            for s_temps in per_slot_temps
+            if s_temps
+        )
         within_ceiling = True
         ceiling_temps = list(exp_nozzle_temps)
         if nozzle_range_high is not None:
             ceiling_temps.append(nozzle_range_high)
         max_allowed = (max(ceiling_temps) + 5.0) if ceiling_temps else None
-        cfg_note = "no configured nozzle temp"
-        if exp_nozzle_temps:
-            hit_print_temp = any(
-                any(abs(actual - exp) <= 5.0 for actual in pos_nozzle)
-                for exp in exp_nozzle_temps
-            )
-            cfg_note = f"configured={exp_nozzle_temps}"
+        cfg_note = f"configured={exp_nozzle_temps}" if exp_nozzle_temps else "no configured nozzle temp"
         if max_allowed is not None:
             within_ceiling = max_nz <= max_allowed
             range_label = (
@@ -734,10 +1145,13 @@ def audit_gcode(
             cfg_note += f", range_high={range_label}, max_allowed={max_allowed:.0f}C"
         ok_bounds = True
         bounds_note = ""
-        if material_family in MATERIAL_NOZZLE_BOUNDS:
-            lo, hi = MATERIAL_NOZZLE_BOUNDS[material_family]
+        bounded_families = [f for f in expected_families if f in MATERIAL_NOZZLE_BOUNDS]
+        if bounded_families:
+            lo = min(MATERIAL_NOZZLE_BOUNDS[f][0] for f in bounded_families)
+            hi = max(MATERIAL_NOZZLE_BOUNDS[f][1] for f in bounded_families)
             ok_bounds = lo <= max_nz <= hi
-            bounds_note = f", {material_family} bounds=[{lo:.0f},{hi:.0f}]"
+            bounds_label = "/".join(bounded_families)
+            bounds_note = f", {bounds_label} bounds=[{lo:.0f},{hi:.0f}]"
         add_check(
             f"{prefix}:nozzle_temp",
             hit_print_temp and within_ceiling and ok_bounds,
@@ -756,7 +1170,9 @@ def audit_gcode(
                 f"no positive executable M140/M190 commands (expected {exp_pos_bed} for {bed_type!r})",
             )
         else:
-            ok_bed = any(any(abs(actual - exp) <= 5.0 for actual in pos_bed) for exp in exp_pos_bed)
+            hit_bed = any(abs(actual - exp) <= 5.0 for actual in pos_bed for exp in exp_pos_bed)
+            within_bed_max = max(pos_bed) <= max(exp_pos_bed) + 5.0
+            ok_bed = hit_bed and within_bed_max
             add_check(
                 f"{prefix}:bed_temp",
                 ok_bed,
@@ -787,6 +1203,10 @@ def audit_gcode(
 
     return {
         "plate": plate_name,
+        "plate_id": plate_id,
+        "plate_label": plate_label,
+        "slots": valid_slots,
+        "expected_families": expected_families,
         "time": time_str,
         "grams": grams_str,
         "temps": temps_summary,
@@ -863,12 +1283,14 @@ def verify_single_file(
             "clean" if not forbidden_hits else "forbidden entries: " + ", ".join(forbidden_hits),
         )
 
+        in_model_info: dict[str, Any] | None = None
         if "Metadata/model_settings.config" in name_set:
             model_xml = zf.read("Metadata/model_settings.config").decode("utf-8", errors="replace")
-            check_model_settings_xml(
+            in_model_info = check_model_settings_xml(
                 model_xml,
                 forbid_gcode_file=True,
                 allow_multiplate=args.allow_multiplate,
+                expect_plates=args.expect_plates,
                 label="input_model_settings",
                 add_check=add_check,
             )
@@ -931,7 +1353,7 @@ def verify_single_file(
             f"got {in_diffs!r}, expected list of strings with length {expected_diff_len}",
         )
 
-    material_family, aux_display = check_material_and_aux(
+    material_family, aux_display, in_slot_aux_ok = check_material_and_aux(
         in_cfg,
         expect_material=args.expect_material,
         expect_aux_max=args.expect_aux_max,
@@ -949,6 +1371,49 @@ def verify_single_file(
         result["temps"] = f"cfg N:{nz_s}/B:{bd_s}"
 
     if args.no_slice:
+        if in_model_info and len(in_model_info["plates"]) > 1:
+            in_slot_materials = resolve_slot_materials(in_cfg)
+            noslice_plates: list[dict[str, Any]] = []
+            for pinfo in in_model_info["plates"]:
+                p_slots = pinfo["slots"]
+                p_valid_slots = [s for s in p_slots if 0 <= s < len(in_slot_materials)]
+                p_mats: list[str] = []
+                for s in p_slots:
+                    if 0 <= s < len(in_slot_materials):
+                        mat_label = in_slot_materials[s][1] or in_slot_materials[s][0] or f"slot{s}"
+                    else:
+                        mat_label = f"slot{s}?"
+                    if mat_label not in p_mats:
+                        p_mats.append(mat_label)
+                p_nz = extract_expected_nozzle_temps(in_cfg, p_valid_slots) if p_valid_slots else []
+                p_bd, _ = extract_expected_bed_temps(in_cfg, p_valid_slots) if p_valid_slots else ([], "")
+                if p_nz or p_bd:
+                    p_nz_s = f"{int(round(p_nz[0]))}C" if p_nz else "n/a"
+                    p_bd_s = f"{int(round(p_bd[0]))}C" if p_bd else "n/a"
+                    p_temps = f"cfg N:{p_nz_s}/B:{p_bd_s}"
+                else:
+                    p_temps = "n/a"
+                p_all_valid = len(p_valid_slots) == len(p_slots)
+                p_aux_ok = all(in_slot_aux_ok.get(s, False) for s in p_slots)
+                noslice_plates.append(
+                    {
+                        "plate_id": pinfo["plate_id"],
+                        "name": format_plate_label(pinfo["plate_id"], pinfo["plater_name"]),
+                        "gcode_file": None,
+                        "slots": p_slots,
+                        "material": "/".join(p_mats) if p_mats else "n/a",
+                        "status": "PASS" if (p_all_valid and p_aux_ok) else "FAIL",
+                        "time": "n/a",
+                        "grams": "n/a",
+                        "temps": p_temps,
+                        "aux_fan": format_slot_aux(in_cfg, p_slots),
+                        "nozzle_temps_c": [],
+                        "bed_temps_c": [],
+                        "filament_types": [],
+                    }
+                )
+            result["plates"] = noslice_plates
+            result["temps"] = f"{len(noslice_plates)} plates"
         add_check("round_trip:skipped", True, "--no-slice specified")
         result["status"] = "PASS" if all(c["passed"] for c in checks) else "FAIL"
         return result
@@ -1028,12 +1493,15 @@ def verify_single_file(
 
         sliced_plates = res_data.get("sliced_plates")
         if isinstance(sliced_plates, list):
-            plate_ok = (len(sliced_plates) >= 1) if args.allow_multiplate else (len(sliced_plates) == 1)
+            plate_ok, plate_suffix = evaluate_plate_count(
+                len(sliced_plates),
+                allow_multiplate=args.allow_multiplate,
+                expect_plates=args.expect_plates,
+            )
             add_check(
                 "round_trip:sliced_plates",
                 plate_ok,
-                f"len(sliced_plates)={len(sliced_plates)}"
-                + ("" if plate_ok else " (expected 1)"),
+                f"len(sliced_plates)={len(sliced_plates)}{plate_suffix}",
             )
         else:
             add_check("round_trip:sliced_plates", False, f"invalid sliced_plates={sliced_plates!r}")
@@ -1053,14 +1521,16 @@ def verify_single_file(
             rt_names = rt_zf.namelist()
             rt_name_set = set(rt_names)
 
+            rt_model_info: dict[str, Any] | None = None
             if "Metadata/model_settings.config" not in rt_name_set:
                 add_check("round_trip:model_settings_present", False, "missing Metadata/model_settings.config")
             else:
                 rt_model_xml = rt_zf.read("Metadata/model_settings.config").decode("utf-8", errors="replace")
-                check_model_settings_xml(
+                rt_model_info = check_model_settings_xml(
                     rt_model_xml,
                     forbid_gcode_file=False,
                     allow_multiplate=args.allow_multiplate,
+                    expect_plates=args.expect_plates,
                     label="rt_model_settings",
                     add_check=add_check,
                 )
@@ -1140,7 +1610,7 @@ def verify_single_file(
             )
 
             # Re-verify material & Aux fan on round-tripped config
-            rt_material_family, rt_aux_display = check_material_and_aux(
+            rt_material_family, rt_aux_display, rt_slot_aux_ok = check_material_and_aux(
                 rt_cfg,
                 expect_material=args.expect_material,
                 expect_aux_max=args.expect_aux_max,
@@ -1151,31 +1621,128 @@ def verify_single_file(
             result["aux_fan"] = rt_aux_display
             effective_material = rt_material_family or material_family
 
-            # Audit plate G-code files
+            # Audit plate G-code files (sorted numerically by plate index)
             plate_gcodes = sorted(
-                n for n in rt_names if re.match(r"^Metadata/plate_[^/]*\.gcode$", n, re.IGNORECASE)
+                (n for n in rt_names if re.match(r"^Metadata/plate_[^/]*\.gcode$", n, re.IGNORECASE)),
+                key=lambda n: (
+                    extract_plate_id_from_gcode_path(n) is None,
+                    extract_plate_id_from_gcode_path(n) or 0,
+                    n,
+                ),
             )
-            gcodes_ok = (len(plate_gcodes) >= 1) if args.allow_multiplate else (len(plate_gcodes) == 1)
+            gcodes_ok, gcode_suffix = evaluate_plate_count(
+                len(plate_gcodes),
+                allow_multiplate=args.allow_multiplate,
+                expect_plates=args.expect_plates,
+            )
             add_check(
                 "round_trip:plate_gcode_count",
                 gcodes_ok,
-                f"found {len(plate_gcodes)} plate G-code file(s): {plate_gcodes}",
+                f"found {len(plate_gcodes)} plate G-code file(s){gcode_suffix}: {plate_gcodes}",
             )
 
+            per_plate_slice_info = extract_per_plate_time_and_grams_from_slice_info(rt_zf)
             slice_time, slice_grams = extract_time_and_grams_from_slice_info(rt_zf)
+            rt_slot_materials = resolve_slot_materials(rt_cfg)
             all_feature_speeds: dict[str, dict[str, Any]] = {}
             plate_summaries: list[dict[str, Any]] = []
-            for pg in plate_gcodes:
+            plate_breakdowns: list[dict[str, Any]] = []
+            for idx, pg in enumerate(plate_gcodes):
+                plate_id = extract_plate_id_from_gcode_path(pg) or (idx + 1)
+                rt_plate_info = (
+                    rt_model_info["plates_by_id"].get(plate_id) if rt_model_info else None
+                )
+                in_plate_info = (
+                    in_model_info["plates_by_id"].get(plate_id) if in_model_info else None
+                )
+                plate_info = rt_plate_info or in_plate_info
+                plater_name = (
+                    rt_plate_info["plater_name"]
+                    if rt_plate_info and rt_plate_info["plater_name"]
+                    else (in_plate_info["plater_name"] if in_plate_info else "")
+                )
+                plate_label = format_plate_label(plate_id, plater_name)
+                plate_slots = plate_info["slots"] if plate_info else [0]
+                plate_brim_overrides = plate_info["brim_overrides"] if plate_info else None
+
                 gcode_text = rt_zf.read(pg).decode("utf-8", errors="replace")
-                summary = audit_gcode(pg, gcode_text, rt_cfg, effective_material, add_check)
+                checks_before = len(checks)
+                summary = audit_gcode(
+                    pg,
+                    gcode_text,
+                    rt_cfg,
+                    effective_material,
+                    add_check,
+                    slot_indices=plate_slots,
+                    plate_brim_overrides=plate_brim_overrides,
+                    plate_id=plate_id,
+                    plate_label=plate_label,
+                )
                 plate_summaries.append(summary)
+                gcode_ok = all(c["passed"] for c in checks[checks_before:])
+                aux_ok = all(rt_slot_aux_ok.get(s, False) for s in plate_slots)
+                plate_status = "PASS" if (gcode_ok and aux_ok) else "FAIL"
+
+                si_time, si_grams = per_plate_slice_info.get(plate_id, (None, None))
+                plate_time = (
+                    summary["time"]
+                    or si_time
+                    or (slice_time if len(plate_gcodes) == 1 else None)
+                    or "n/a"
+                )
+                plate_grams = (
+                    summary["grams"]
+                    or si_grams
+                    or (slice_grams if len(plate_gcodes) == 1 else None)
+                    or "n/a"
+                )
+                plate_mats: list[str] = []
+                for s in plate_slots:
+                    if 0 <= s < len(rt_slot_materials):
+                        mat_label = rt_slot_materials[s][1] or rt_slot_materials[s][0] or f"slot{s}"
+                    else:
+                        mat_label = f"slot{s}?"
+                    if mat_label not in plate_mats:
+                        plate_mats.append(mat_label)
+                plate_material_label = (
+                    "/".join(plate_mats) if plate_mats else (effective_material or "n/a")
+                )
+                plate_breakdowns.append(
+                    {
+                        "plate_id": plate_id,
+                        "name": plate_label,
+                        "gcode_file": pg,
+                        "slots": plate_slots,
+                        "material": plate_material_label,
+                        "status": plate_status,
+                        "time": plate_time,
+                        "grams": plate_grams,
+                        "temps": summary["temps"],
+                        "aux_fan": format_slot_aux(rt_cfg, plate_slots),
+                        "nozzle_temps_c": summary["nozzle_temps_c"],
+                        "bed_temps_c": summary["bed_temps_c"],
+                        "filament_types": summary["filament_types"],
+                    }
+                )
+
                 if len(plate_gcodes) == 1:
                     all_feature_speeds = summary["feature_feedrates_mm_s"]
                 else:
                     for feat, stats in summary["feature_feedrates_mm_s"].items():
                         all_feature_speeds[f"{pathlib.Path(pg).name}:{feat}"] = stats
 
-            if plate_summaries:
+            if len(plate_breakdowns) > 1:
+                result["plates"] = plate_breakdowns
+                secs = [parse_duration_seconds(pb["time"]) for pb in plate_breakdowns]
+                result["time"] = (
+                    format_duration_seconds(sum(secs))
+                    if all(s is not None for s in secs)
+                    else "n/a"
+                )
+                gs = [parse_grams_value(pb["grams"]) for pb in plate_breakdowns]
+                result["grams"] = f"{sum(gs):.2f}g" if all(g is not None for g in gs) else "n/a"
+                result["temps"] = f"{len(plate_breakdowns)} plates"
+            elif plate_summaries:
                 first = plate_summaries[0]
                 result["time"] = first["time"] or slice_time or "n/a"
                 result["grams"] = first["grams"] or slice_grams or "n/a"
@@ -1250,6 +1817,38 @@ def print_human_report(
     for row in rows:
         print(fmt_row(row))
     print()
+
+    for r in results:
+        plates = r.get("plates")
+        if not plates or len(plates) <= 1:
+            continue
+        print(f"=== Per-Plate Summary: {pathlib.Path(r['file']).name} ===")
+        p_headers = ("Plate", "Material", "Status", "Time", "Grams", "Temps", "Aux Fan")
+        p_rows = [
+            (
+                p["name"],
+                p["material"],
+                p["status"],
+                p["time"],
+                p["grams"],
+                p["temps"],
+                p["aux_fan"],
+            )
+            for p in plates
+        ]
+        p_widths = [len(h) for h in p_headers]
+        for row in p_rows:
+            for i, cell in enumerate(row):
+                p_widths[i] = max(p_widths[i], len(str(cell)))
+
+        def fmt_p_row(cols: tuple[str, ...]) -> str:
+            return " | ".join(str(c).ljust(p_widths[i]) for i, c in enumerate(cols))
+
+        print(fmt_p_row(p_headers))
+        print("-+-".join("-" * w for w in p_widths))
+        for row in p_rows:
+            print(fmt_p_row(row))
+        print()
 
 
 def main(argv: list[str] | None = None) -> int:
