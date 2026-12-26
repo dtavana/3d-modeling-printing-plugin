@@ -15,12 +15,12 @@ Do not declare a CAD model complete until every applicable verification layer pa
 
 ### Layer 2 — Parametric Wiring & Perturbation Stress-Test
 A parameter existing in the parameter table does **not** prove features actually use it.
-1. Inspect sketch dimensions, extrusion extents, pattern counts, and fillet radii to confirm they evaluate from parameter expressions rather than hardcoded literals.
+1. Inspect sketch dimensions, extrusion extents, pattern counts, and fillet radii to confirm they evaluate from parameter expressions rather than hardcoded literals, and verify **zero unused/dead Tier 2 parameters** (every parameter listed in Key Tuning Parameters must drive a sketch or feature).
 2. When editability/tunability is part of the deliverable:
    - **Save a baseline checkpoint first.**
-   - Modestly perturb a key driving parameter (for example, `+0.5 mm` on `wall_thickness` or `+2 mm` on `envelope_width`; plus test changing a pattern count if variable counts are required).
-   - Rebuild, verify zero broken features/fillets, and check that the measured bounding box or wall thickness actually changed by the expected delta.
-   - **Restore the approved parameter value**, rebuild again, and confirm the restored parameter value and geometry match baseline before final save/export.
+   - Perturb **both** an envelope/wall parameter (for example, `+0.5 mm` on `wall_thickness` or `+2 mm` on `envelope_width`; plus pattern count if variable counts are required) **and** the primary post-print fit-tuning clearance parameter(s) across the expected coupon adjustment range (e.g., `+0.25–0.50 mm` per side) so tight helper sketch or fillet headroom is caught before printing the fit-test coupon.
+   - Rebuild, verify zero broken features/fillets, and check that the measured bounding box, wall thickness, or mating gap actually changed by the expected delta.
+   - **Restore the approved parameter values**, rebuild again, and confirm the restored parameter values and geometry match baseline before final save/export.
 
 ### Layer 3 — Numeric Geometric Verification
 Numbers come from CAD geometry queries/measurements, never visual estimation:
@@ -49,6 +49,9 @@ When viewport screenshots or render tools exist (pictures check arrangement and 
   - Check watertight/manifold status, consistent outward normals, single/expected connected shells, and scale.
   - Slice or inspect toolpaths for missing thin walls, excessive overhangs without supports, bed fit, and realistic print time/filament estimate.
   - If no mesh/slicer tool is available in the session, explicitly report slicer verification as **Not Run** and list the exact checks the user should verify after opening in their slicer.
+
+### Bounded 2-Pass Verification Rule
+If any Layer 1–5 check fails, fix the root geometry or sketch issue and re-run the **full** verification gate (up to **2 fix-and-recheck passes**). If a check still fails after pass 2, stop and report the exact blocker rather than piling on brittle workarounds.
 
 ---
 

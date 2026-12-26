@@ -32,6 +32,7 @@ Guide parts from rough idea or existing CAD model to a parametric, FDM-printable
 2. **Load CAD-specific adapter before building:**
    - **Autodesk Fusion** → Read [`references/fusion.md`](references/fusion.md).
    - **SolidWorks** → Read [`references/solidworks.md`](references/solidworks.md).
+   - **SolidCraft** → Read [`references/solidcraft.md`](references/solidcraft.md).
    - **Other history-based CAD** (Onshape, FreeCAD, Inventor) → Follow [`references/parametric-modeling.md`](references/parametric-modeling.md).
 
 ---
@@ -71,7 +72,7 @@ Synthesize answers into an internal working brief following [`assets/design-brie
 
 ## Stage 2 — Parametric Setup & Component Architecture
 
-Load [`references/parametric-modeling.md`](references/parametric-modeling.md) plus the matching CAD reference (`references/fusion.md` or `references/solidworks.md`).
+Load [`references/parametric-modeling.md`](references/parametric-modeling.md) plus the matching CAD reference (`references/fusion.md`, `references/solidworks.md`, or `references/solidcraft.md`).
 
 1. **Set units & history mode:** Confirm length units (default `mm` if unspecified, noted as an assumption). Keep parametric feature history enabled on new models; inspect consequences before toggling history mode on existing files.
 2. **Save an early checkpoint:** Save a named document as soon as minimal structure exists (if the CAD bridge cannot save an `Untitled` file, ask the user to save once in the UI first).
@@ -148,3 +149,4 @@ Load these files on demand when their trigger applies:
 | [`references/verification-and-handoff.md`](references/verification-and-handoff.md) | Running Stage 4 verification, perturbation tests, exports, or formatting the Stage 5 handoff |
 | [`references/fusion.md`](references/fusion.md) | Working in Autodesk Fusion (native UI, MCP bridge, Python API, or Computer Use recovery) |
 | [`references/solidworks.md`](references/solidworks.md) | Working in SolidWorks (Global Variables/Equations, FeatureManager, Mates, or COM API) |
+| [`references/solidcraft.md`](references/solidcraft.md) | Working in SolidCraft (MCP lofts, top-down cuts, `body_topology`, sketch solves, `print_face` `.3mf` export) |

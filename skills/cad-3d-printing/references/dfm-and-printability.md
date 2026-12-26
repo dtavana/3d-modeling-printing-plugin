@@ -81,7 +81,7 @@ Keep printer temperatures and speed profiles out of CAD files; reflect material 
 
 - **PLA / PLA+:** Crisp overhangs/bridges and stiff dimensional stability, but brittle under sustained snap-fit deflection and softens in warm environments (`~55–60 °C`, such as sunlit cars or hot enclosures). Lengthen/taper snap-fit beams for lower strain, or switch to PETG for flexing clips and warm parts.
 - **PETG:** More ductile for snap-fits and higher heat resistance than PLA, but strings across tight clearances — keep print-in-place gaps slightly more generous, avoid paper-thin narrow slots, and include clean lead-in chamfers.
-- **TPU (Flexible):** Design flex/grip compliance through wall thickness and internal geometry rather than fragile paper-thin skins; keep overhangs gentler and bridges shorter than PLA/PETG, and avoid enclosed support pockets because TPU supports are very difficult to remove cleanly.
+- **TPU (Flexible):** Design flex/grip compliance through wall thickness and internal geometry rather than fragile paper-thin skins; keep overhangs gentler and bridges shorter than PLA/PETG, and avoid enclosed support pockets because TPU supports are very difficult to remove cleanly. For flat TPU mats or grip pads, model shallow recessed geometric grooves (`~0.4 mm` / ~2 layers deep) rather than raised islands and orient them **face-down on Textured PEI** to minimize stringing and travel marks.
 
 ---
 

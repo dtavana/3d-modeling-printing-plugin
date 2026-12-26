@@ -6,13 +6,13 @@ Read this reference when planning parameter structure, part/component hierarchy,
 
 The modeling principles in this skill apply across history-based parametric CAD tools. Adapt UI/API terms to the active CAD package:
 
-| Concept | Autodesk Fusion | SolidWorks | Onshape | FreeCAD |
-| --- | --- | --- | --- | --- |
-| Driving variables | User Parameters | Global Variables & Equations | FeatureScript / Variable Studio | Spreadsheet / VarSet |
-| Part isolation | Components | `.SLDPRT` files (or multi-body) | Part Studio parts | Part / Body containers |
-| Assembly linkage | Joints & As-Built Joints | Mates (first part Fixed) | Mate Connectors | Assembly Joints |
-| Feature history | Timeline (+ marker) | FeatureManager Design Tree (+ rollback bar) | Feature List (+ rollback bar) | Model Tree |
-| Native editable export | `.f3d` / `.f3z` | `.SLDPRT` / `.SLDASM` | `.step` + document version | `.FCStd` |
+| Concept | Autodesk Fusion | SolidWorks | SolidCraft | Onshape | FreeCAD |
+| --- | --- | --- | --- | --- | --- |
+| Driving variables | User Parameters | Global Variables & Equations | Parameters | FeatureScript / Variable Studio | Spreadsheet / VarSet |
+| Part isolation | Components | `.SLDPRT` files (or multi-body) | Named Bodies | Part Studio parts | Part / Body containers |
+| Assembly linkage | Joints & As-Built Joints | Mates (first part Fixed) | Multi-body / Datum placement | Mate Connectors | Assembly Joints |
+| Feature history | Timeline (+ marker) | FeatureManager Design Tree (+ rollback bar) | Feature Timeline | Feature List (+ rollback bar) | Model Tree |
+| Native editable export | `.f3d` / `.f3z` | `.SLDPRT` / `.SLDASM` | `.sc` | `.step` + document version | `.FCStd` |
 
 ---
 
