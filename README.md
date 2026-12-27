@@ -6,11 +6,33 @@ It is **skills-only** (no bundled `mcp_config.json`), so it adapts to whatever C
 
 ---
 
+## Why This Plugin Exists
+
+Most AI + CAD demos either guess fit-critical dimensions, cover up ports on enclosures, or let an agent trigger physical printer actions without checking what is actually on the build plate. These skills encode the engineering discipline around whatever CAD or printer tools you already use:
+
+- **Three-tier parametric architecture:** Separates *measured inputs*, *tunable clearances* (explicitly per-side vs. total), and *derived expressions* so post-print caliper tweaks never corrupt nominal geometry.
+- **Fit-first intake & constraint verification:** Asks for missing dimensions, mating interfaces, keep-out zones, and printer constraints up front instead of guessing — paired with numeric rebuild and perturbation checks before handoff.
+- **Hard pre-print safety gates:** Checks live Bambu state, AMS/external spool mapping, nozzle/plate match, HMS warnings, and chamber camera — and stops for explicit confirmation before heating or printing.
+- **CAD-agnostic & composable:** No bundled `mcp_config.json`. Works cleanly alongside Autodesk Fusion, SolidWorks, SolidCraft, or other parametric CAD tools, Bambu MCPs, slicer CLIs, or guided manual mode.
+
+---
+
+## Examples
+
+- **[Under-Desk Kasa HS300 + Power Brick `openGrid` Mounts (Autodesk Fusion)](examples/opengrid-underdesk-mounts.md)** — End-to-end Fusion + Bambu Lab P2S PETG walkthrough covering orientation tradeoffs, three-tier clearance parameters, zero-support `45°` Multiconnect dovetail slots, and the pre-print confirmation gate.
+- **[2025 Kia Seltos S Center Console Tray (SolidCraft)](examples/kia-seltos-tray-solidcraft.md)** — Multi-part SolidCraft assembly + iterative v1 → v2 → v3 fit-test coupon loop tuned from real vehicle fit checks and slice-verified on a Bambu Lab P2S.
+
+| Fusion: HS300 Sideways Mount (`3.1"` total drop) | SolidCraft: Kia Seltos S v3 Fit-Test Coupon |
+| :---: | :---: |
+| ![HS300 Option 2: Outlets Facing Sideways](examples/assets/preview_hs300_option2_sideways.png) | ![Kia Seltos S v3 Fit-Test Coupon](examples/assets/seltos_fit_coupon.png) |
+
+---
+
 ## Included Skills
 
 | Skill | Purpose | Core References |
 | --- | --- | --- |
-| **[`cad-3d-printing`](skills/cad-3d-printing/SKILL.md)** | Interactive intake, three-tier parametric design, FDM DFM rules, numeric/perturbation verification, native + `.3mf`/`.stl` export, and post-print allowance tuning across history-based CAD | [`parametric-modeling.md`](skills/cad-3d-printing/references/parametric-modeling.md), [`dfm-and-printability.md`](skills/cad-3d-printing/references/dfm-and-printability.md), [`verification-and-handoff.md`](skills/cad-3d-printing/references/verification-and-handoff.md), [`fusion.md`](skills/cad-3d-printing/references/fusion.md), [`solidworks.md`](skills/cad-3d-printing/references/solidworks.md) |
+| **[`cad-3d-printing`](skills/cad-3d-printing/SKILL.md)** | Interactive intake, three-tier parametric design, FDM DFM rules, numeric/perturbation verification, native + `.3mf`/`.stl` export, and post-print allowance tuning across history-based CAD (Fusion, SolidWorks, SolidCraft, and more) | [`parametric-modeling.md`](skills/cad-3d-printing/references/parametric-modeling.md), [`dfm-and-printability.md`](skills/cad-3d-printing/references/dfm-and-printability.md), [`verification-and-handoff.md`](skills/cad-3d-printing/references/verification-and-handoff.md), [`fusion.md`](skills/cad-3d-printing/references/fusion.md), [`solidworks.md`](skills/cad-3d-printing/references/solidworks.md), [`solidcraft.md`](skills/cad-3d-printing/references/solidcraft.md) |
 | **[`bambu-lab-printing`](skills/bambu-lab-printing/SKILL.md)** | Live printer/AMS/HMS/camera inspection, `.3mf` & plate/nozzle/filament matching, mandatory pre-print confirmation gate, monitoring, and defect/fit triage back to CAD | [`slicing-and-ams.md`](skills/bambu-lab-printing/references/slicing-and-ams.md), [`printer-control-and-safety.md`](skills/bambu-lab-printing/references/printer-control-and-safety.md), [`print-troubleshooting.md`](skills/bambu-lab-printing/references/print-troubleshooting.md) |
 
 ---
@@ -53,6 +75,8 @@ This plugin does **not** bundle an `mcp_config.json`. Both skills discover whate
 - **CAD execution modes (`cad-3d-printing`):**
   - Autodesk Fusion MCP servers or the Fusion Python API
   - SolidWorks COM / API bridges or MCP servers
+  - SolidCraft control API / parametric `.sc` workflows
+  - Other history-based parametric CAD tools (Onshape, FreeCAD, etc.)
   - Desktop Computer Use / UI automation (with bounded recovery)
   - Guided manual mode (delivers exact User Parameters / Global Variables, feature order, and export steps)
 - **Printing execution modes (`bambu-lab-printing`):**
@@ -104,6 +128,17 @@ This plugin does **not** bundle an `mcp_config.json`. Both skills discover whate
 ├── LICENSE
 ├── assets/
 │   └── logo.svg
+├── examples/
+│   ├── kia-seltos-tray-solidcraft.md
+│   ├── opengrid-underdesk-mounts.md
+│   └── assets/
+│       ├── preview_bracket_detail.png
+│       ├── preview_hs300_option1_down.png
+│       ├── preview_hs300_option2_sideways.png
+│       ├── preview_power_brick.png
+│       ├── seltos_2zone_hero.png
+│       ├── seltos_fit_coupon.png
+│       └── seltos_v1_vs_v2_comparison.png
 └── skills/
     ├── cad-3d-printing/
     │   ├── SKILL.md
@@ -114,6 +149,7 @@ This plugin does **not** bundle an `mcp_config.json`. Both skills discover whate
     │       ├── dfm-and-printability.md
     │       ├── verification-and-handoff.md
     │       ├── fusion.md
+    │       ├── solidcraft.md
     │       └── solidworks.md
     └── bambu-lab-printing/
         ├── SKILL.md
